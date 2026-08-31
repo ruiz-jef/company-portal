@@ -578,6 +578,121 @@
             background: #ef4444;
         }
 
+        /* Audit Log History Filters & Pagination Styles */
+        .history-controls-card {
+            background: #f8fafc;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            padding: 1.25rem;
+            margin-bottom: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .history-search-row {
+            display: flex;
+            gap: 0.75rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .history-filters-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 0.85rem;
+            align-items: end;
+        }
+
+        .filter-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin-bottom: 0.35rem;
+            display: block;
+        }
+
+        .pagination-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin-top: 1.5rem;
+            padding-top: 1.25rem;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .pagination-summary {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+            flex-wrap: wrap;
+        }
+
+        .page-size-selector {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .pagination-nav-buttons {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            flex-wrap: wrap;
+        }
+
+        .page-btn {
+            padding: 0.4rem 0.75rem;
+            border: 1px solid var(--border-color);
+            background: #ffffff;
+            color: var(--slate-dark);
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition-smooth);
+            user-select: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 34px;
+            height: 34px;
+        }
+
+        .page-btn:hover:not(:disabled) {
+            background: var(--accent-blue-light);
+            border-color: var(--accent-blue);
+            color: var(--accent-blue);
+        }
+
+        .page-btn.active {
+            background: var(--accent-blue) !important;
+            border-color: var(--accent-blue) !important;
+            color: #ffffff !important;
+            box-shadow: 0 2px 4px rgba(37, 99, 235, 0.25);
+        }
+
+        .page-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            background: #f1f5f9;
+        }
+
+        .page-ellipsis {
+            padding: 0 0.4rem;
+            color: var(--text-muted);
+            font-weight: 700;
+            font-size: 0.9rem;
+            user-select: none;
+        }
+
         /* Wizard header indicator */
         .wizard-indicator {
             display: flex;
@@ -960,6 +1075,28 @@
         
         <!-- View 1: Landing Dashboard -->
         <div id="view-landing" class="view-container active">
+            <!-- In-Progress Draft Alert Banner -->
+            <div id="draft-alert-banner" style="display: none; background: #eff6ff; border: 1.5px solid #93c5fd; border-left: 5px solid var(--accent-blue); padding: 1.25rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem; box-shadow: var(--shadow-sm);">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <div style="font-weight: 700; color: #1e3a8a; font-size: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                            <span>📝</span> Unfinished Inspection Draft Found
+                        </div>
+                        <div id="draft-alert-info" style="font-size: 0.875rem; color: #3b82f6; margin-top: 0.25rem;">
+                            Client: <strong>-</strong> | Last saved: <strong>-</strong>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 0.75rem; align-items: center;">
+                        <button type="button" class="btn-primary" style="background: var(--accent-blue); padding: 0.5rem 1.25rem; font-size: 0.875rem; width: auto;" onclick="loadActiveDraft(null, event)">
+                            ✏️ Resume Inspection
+                        </button>
+                        <button type="button" class="btn-delete" style="padding: 0.5rem 1rem; font-size: 0.875rem; width: auto;" onclick="discardDraftFromLog(event)">
+                            🗑️ Discard
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <div class="landing-grid">
                 <div class="landing-card" onclick="switchToView('inspection')">
                     <div>
@@ -1000,6 +1137,61 @@
                     </button>
                 </div>
                 
+                <!-- Search & Filters Toolbar -->
+                <div class="history-controls-card">
+                    <div class="history-search-row">
+                        <div style="position: relative; flex: 1; min-width: 250px;">
+                            <input type="text" id="history-search-input" placeholder="Search client, site location, inspector, or notes..." oninput="handleHistoryFilterChange()" style="padding-left: 2.25rem;">
+                            <span style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); font-size: 0.95rem; color: #94a3b8; pointer-events: none;">🔍</span>
+                        </div>
+                        <button type="button" class="btn-pdf" onclick="resetHistoryFilters()" style="padding: 0.65rem 1rem; border-color: #cbd5e1; color: var(--text-secondary); font-size: 0.85rem; font-weight: 600; background: #ffffff; white-space: nowrap;">
+                            ✕ Clear Filters
+                        </button>
+                    </div>
+                    <div class="history-filters-grid">
+                        <div>
+                            <label class="filter-label" for="history-client-filter">Client Filter</label>
+                            <select id="history-client-filter" onchange="handleHistoryFilterChange()">
+                                <option value="">All Clients</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="filter-label" for="history-type-filter">Inspection Template</label>
+                            <select id="history-type-filter" onchange="handleHistoryFilterChange()">
+                                <option value="">All Inspection Templates</option>
+                                <option value="Weekly Waste Area">Weekly Waste Area Site Inspection</option>
+                                <option value="General Safety">General Site Safety Inspection</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="filter-label" for="history-date-filter">Timeframe</label>
+                            <select id="history-date-filter" onchange="handleHistoryDateFilterChange()">
+                                <option value="1y" selected>Past 1 Year (Default)</option>
+                                <option value="30d">Past 30 Days</option>
+                                <option value="90d">Past 90 Days</option>
+                                <option value="2y">Past 2 Years</option>
+                                <option value="all">All Saved Reports (Full Archive)</option>
+                                <option value="custom">Custom Date Range...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="history-custom-date-container" style="display: none; background: #ffffff; border: 1px solid var(--border-color); border-radius: 6px; padding: 0.75rem 1rem;">
+                        <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <label for="history-start-date" style="font-size: 0.85rem; font-weight: 600; color: var(--slate-dark); white-space: nowrap;">Start Date:</label>
+                                <input type="date" id="history-start-date" onchange="handleHistoryFilterChange()" style="width: auto; padding: 0.4rem 0.6rem; font-size: 0.85rem;">
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <label for="history-end-date" style="font-size: 0.85rem; font-weight: 600; color: var(--slate-dark); white-space: nowrap;">End Date:</label>
+                                <input type="date" id="history-end-date" onchange="handleHistoryFilterChange()" style="width: auto; padding: 0.4rem 0.6rem; font-size: 0.85rem;">
+                            </div>
+                            <button type="button" class="btn-pdf" onclick="handleHistoryFilterChange()" style="padding: 0.4rem 0.85rem; background: var(--accent-blue-light); border-color: var(--accent-blue); color: var(--accent-blue);">
+                                Apply Dates
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <div style="overflow-x: auto;">
                     <table class="log-table">
                         <thead>
@@ -1018,6 +1210,25 @@
                             </tr>
                         </tbody>
                     </table>
+                </div>
+
+                <!-- Pagination Footer Controls -->
+                <div class="pagination-footer">
+                    <div class="pagination-summary">
+                        <span id="history-pagination-summary">Showing 0 of 0 inspections</span>
+                        <div class="page-size-selector">
+                            <label for="history-page-size" style="font-size: 0.8rem; color: var(--text-secondary); font-weight: 500;">Per page:</label>
+                            <select id="history-page-size" onchange="handlePageSizeChange(this.value)" style="width: auto; padding: 0.35rem 0.6rem; font-size: 0.8rem;">
+                                <option value="15">15</option>
+                                <option value="25" selected>25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="history-pagination-nav" class="pagination-nav-buttons">
+                        <!-- Populated by renderInspectionsLog() -->
+                    </div>
                 </div>
             </div>
         </div>
@@ -1057,30 +1268,30 @@
 
                         <div class="form-group">
                             <label class="form-label" for="clientSelect">Select Client *</label>
-                            <select id="clientSelect" required>
+                            <select id="clientSelect" required onchange="triggerAutoSave()">
                                 <option value="">Select a client...</option>
                             </select>
                         </div>
 
                         <div class="form-group">
                             <label class="form-label" for="siteLocation">Site / Facility Location *</label>
-                            <input type="text" id="siteLocation" placeholder="e.g. Main Maintenance Bay, Warehouse B" required>
+                            <input type="text" id="siteLocation" placeholder="e.g. Main Maintenance Bay, Warehouse B" required oninput="triggerAutoSave()">
                         </div>
 
                         <div class="form-group date-time-grid">
                             <div>
                                 <label class="form-label" for="auditDate">Date</label>
-                                <input type="date" id="auditDate" required>
+                                <input type="date" id="auditDate" required onchange="triggerAutoSave()">
                             </div>
                             <div>
                                 <label class="form-label" for="auditTime">Time</label>
-                                <input type="time" id="auditTime" required>
+                                <input type="time" id="auditTime" required onchange="triggerAutoSave()">
                             </div>
                         </div>
 
                         <div class="form-group">
                             <label class="form-label" for="inspectorName">Inspector *</label>
-                            <select id="inspectorName" required>
+                            <select id="inspectorName" required onchange="triggerAutoSave()">
                                 <option value="">Select Staff...</option>
                                 <option value="Fernando Ruiz">Fernando Ruiz</option>
                                 <option value="Jefte Abencerraje">Jefte Abencerraje</option>
@@ -1092,7 +1303,7 @@
 
                         <div class="form-group">
                             <label class="form-label" for="auditType">Inspection Template *</label>
-                            <select id="auditType" required onchange="handleAuditTypeChange(this.value)">
+                            <select id="auditType" required onchange="handleAuditTypeChange(this.value); triggerAutoSave();">
                                 <option value="Weekly Waste Area">Weekly Waste Area Site Inspection</option>
                                 <option value="General Safety">General Site Safety Inspection</option>
                             </select>
@@ -1106,35 +1317,35 @@
                             <div class="stream-grid" id="streamsGrid">
                                 <!-- Default checked streams -->
                                 <label class="stream-card">
-                                    <input type="checkbox" value="Waste Oil" checked class="stream-checkbox">
+                                    <input type="checkbox" value="Waste Oil" checked class="stream-checkbox" onchange="triggerAutoSave()">
                                     <span>Waste Oil</span>
                                 </label>
                                 <label class="stream-card">
-                                    <input type="checkbox" value="Metal Oil Filters" checked class="stream-checkbox">
+                                    <input type="checkbox" value="Metal Oil Filters" checked class="stream-checkbox" onchange="triggerAutoSave()">
                                     <span>Metal Oil Filters</span>
                                 </label>
                                 <label class="stream-card">
-                                    <input type="checkbox" value="Paper Oil Filters" checked class="stream-checkbox">
+                                    <input type="checkbox" value="Paper Oil Filters" checked class="stream-checkbox" onchange="triggerAutoSave()">
                                     <span>Paper Oil Filters</span>
                                 </label>
                                 <label class="stream-card">
-                                    <input type="checkbox" value="Waste Antifreeze" checked class="stream-checkbox">
+                                    <input type="checkbox" value="Waste Antifreeze" checked class="stream-checkbox" onchange="triggerAutoSave()">
                                     <span>Waste Antifreeze</span>
                                 </label>
                                 <label class="stream-card">
-                                    <input type="checkbox" value="Oily Debris" checked class="stream-checkbox">
+                                    <input type="checkbox" value="Oily Debris" checked class="stream-checkbox" onchange="triggerAutoSave()">
                                     <span>Oily Debris</span>
                                 </label>
                                 <label class="stream-card">
-                                    <input type="checkbox" value="Oily Dirt" checked class="stream-checkbox">
+                                    <input type="checkbox" value="Oily Dirt" checked class="stream-checkbox" onchange="triggerAutoSave()">
                                     <span>Oily Dirt</span>
                                 </label>
                                 <label class="stream-card">
-                                    <input type="checkbox" value="Aerosols" class="stream-checkbox">
+                                    <input type="checkbox" value="Aerosols" class="stream-checkbox" onchange="triggerAutoSave()">
                                     <span>Aerosols</span>
                                 </label>
                                 <label class="stream-card">
-                                    <input type="checkbox" value="Universal Waste" class="stream-checkbox">
+                                    <input type="checkbox" value="Universal Waste" class="stream-checkbox" onchange="triggerAutoSave()">
                                     <span>Universal Waste</span>
                                 </label>
                             </div>
@@ -1153,15 +1364,15 @@
                             
                             <div class="stream-grid" id="safetyReasonsGrid">
                                 <label class="stream-card">
-                                    <input type="radio" name="safetyReason" value="Monthly" checked class="reason-radio">
+                                    <input type="radio" name="safetyReason" value="Monthly" checked class="reason-radio" onchange="triggerAutoSave()">
                                     <span>Monthly</span>
                                 </label>
                                 <label class="stream-card">
-                                    <input type="radio" name="safetyReason" value="Quarterly" class="reason-radio">
+                                    <input type="radio" name="safetyReason" value="Quarterly" class="reason-radio" onchange="triggerAutoSave()">
                                     <span>Quarterly</span>
                                 </label>
                                 <label class="stream-card">
-                                    <input type="radio" name="safetyReason" value="Yearly" class="reason-radio">
+                                    <input type="radio" name="safetyReason" value="Yearly" class="reason-radio" onchange="triggerAutoSave()">
                                     <span>Yearly</span>
                                 </label>
                             </div>
@@ -1824,14 +2035,14 @@
         // Switch Views Helper
         window.switchToView = async function(viewId) {
             if (viewId === 'inspection' && !editingInspectionId) {
-                const draft = await getLocalItem('inspection_active_draft');
-                if (draft) {
-                    if (confirm(`We found an unfinished local draft for "${draft.clientName || 'Unnamed Client'}" (last saved: ${new Date(draft.lastSaved).toLocaleTimeString()}).\n\nWould you like to resume this draft? Click OK to resume, or Cancel to discard it and start a new inspection.`)) {
+                const draft = await getActiveDraft();
+                if (draft && (draft.clientName || draft.siteLocation || (draft.checkedStreams && draft.checkedStreams.length > 0) || (draft.observations && draft.observations.length > 0 && draft.observations[0].notes))) {
+                    if (confirm(`We found an unfinished inspection draft for "${draft.clientName || 'Unnamed Client'}" (last saved: ${new Date(draft.lastSaved).toLocaleTimeString()}).\n\nWould you like to resume this draft? Click OK to resume, or Cancel to discard it and start a new inspection.`)) {
                         await loadActiveDraft(draft);
                         return;
                     } else {
                         await clearActiveDraft();
-                        resetForm();
+                        await resetForm();
                     }
                 }
             }
@@ -1846,6 +2057,11 @@
                 activeView.style.display = 'block';
             }
             
+            // If opening landing, sync draft alert banner
+            if (viewId === 'landing') {
+                await syncDraftBanner();
+            }
+
             // If opening history, re-render log to ensure sync indicators are fresh
             if (viewId === 'history') {
                 await renderInspectionsLog();
@@ -1904,8 +2120,14 @@
                     }).catch((err) => {
                         console.warn("Could not fetch shared API key from Firestore:", err);
                     });
+
+                    // Check and sync any active in-progress draft for dashboard banner
+                    syncDraftBanner();
                 }
             });
+
+            // Initial check for draft banner
+            syncDraftBanner();
 
             // Listen for input changes in the inspection view to trigger auto-saving
             document.addEventListener('input', (e) => {
@@ -1939,17 +2161,34 @@
             clientsList.sort((a,b) => (a.companyName || "").localeCompare(b.companyName || ""));
 
             const clientSelect = document.getElementById('clientSelect');
-            clientSelect.innerHTML = '<option value="">Select a client...</option>';
-            clientsList.forEach(client => {
-                const opt = document.createElement('option');
-                opt.value = client.companyName;
-                opt.textContent = client.companyName;
-                clientSelect.appendChild(opt);
-            });
+            if (clientSelect) {
+                const currentClient = clientSelect.value;
+                clientSelect.innerHTML = '<option value="">Select a client...</option>';
+                clientsList.forEach(client => {
+                    const opt = document.createElement('option');
+                    opt.value = client.companyName;
+                    opt.textContent = client.companyName;
+                    clientSelect.appendChild(opt);
+                });
+                if (currentClient) clientSelect.value = currentClient;
+            }
+
+            const historyClientFilter = document.getElementById('history-client-filter');
+            if (historyClientFilter) {
+                const currentHistoryClient = historyClientFilter.value;
+                historyClientFilter.innerHTML = '<option value="">All Clients</option>';
+                clientsList.forEach(client => {
+                    const opt = document.createElement('option');
+                    opt.value = client.companyName;
+                    opt.textContent = client.companyName;
+                    historyClientFilter.appendChild(opt);
+                });
+                if (currentHistoryClient) historyClientFilter.value = currentHistoryClient;
+            }
         });
 
-        // Dynamic inspections listener from Firestore
-        db.collection("inspections").orderBy("timestamp", "desc").limit(30).onSnapshot(async (snapshot) => {
+        // Dynamic inspections listener from Firestore (queries all archived reports)
+        db.collection("inspections").orderBy("timestamp", "desc").onSnapshot(async (snapshot) => {
             allInspections = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             await renderInspectionsLog();
         });
@@ -1971,11 +2210,12 @@
             const label = document.createElement('label');
             label.className = 'stream-card';
             label.innerHTML = `
-                <input type="checkbox" value="${val}" checked class="stream-checkbox">
+                <input type="checkbox" value="${val}" checked class="stream-checkbox" onchange="triggerAutoSave()">
                 <span>${val}</span>
             `;
             grid.appendChild(label);
             input.value = '';
+            triggerAutoSave();
         }
 
         // Add Custom Safety Reason
@@ -1995,11 +2235,12 @@
             const label = document.createElement('label');
             label.className = 'stream-card';
             label.innerHTML = `
-                <input type="radio" name="safetyReason" value="${val}" checked class="reason-radio">
+                <input type="radio" name="safetyReason" value="${val}" checked class="reason-radio" onchange="triggerAutoSave()">
                 <span>${val}</span>
             `;
             grid.appendChild(label);
             input.value = '';
+            triggerAutoSave();
         }
 
         // Toggle Preface Waste Stream checklist block on template type switch
@@ -2050,6 +2291,7 @@
             document.getElementById('step-2').classList.add('active');
 
             generateInspectionFields();
+            triggerAutoSave();
         }
 
         // Go Back to Step 1
@@ -2059,6 +2301,7 @@
 
             document.getElementById('step-2').classList.remove('active');
             document.getElementById('step-1').classList.add('active');
+            triggerAutoSave();
         }
 
         // Generate Step 2 Form dynamically based on Selected Template
@@ -2824,6 +3067,66 @@
             }, 800);
         }
 
+        // Get active draft by checking local IndexedDB cache and Cloud Firestore
+        async function getActiveDraft() {
+            let localDraft = await getLocalItem('inspection_active_draft');
+            let cloudDraft = null;
+
+            try {
+                const user = auth.currentUser;
+                if (user && !isOffline) {
+                    const doc = await db.collection("drafts").doc(user.uid).get();
+                    if (doc.exists) {
+                        cloudDraft = doc.data();
+                    }
+                }
+            } catch (err) {
+                console.warn("Could not query Cloud drafts:", err);
+            }
+
+            if (localDraft && cloudDraft) {
+                const localTime = localDraft.lastSaved || 0;
+                const cloudTime = cloudDraft.lastSaved || 0;
+                if (cloudTime > localTime) {
+                    await setLocalItem('inspection_active_draft', cloudDraft);
+                    return cloudDraft;
+                } else {
+                    return localDraft;
+                }
+            } else if (localDraft) {
+                return localDraft;
+            } else if (cloudDraft) {
+                await setLocalItem('inspection_active_draft', cloudDraft);
+                return cloudDraft;
+            }
+
+            return null;
+        }
+
+        // Sync Dashboard Draft Recovery Banner
+        async function syncDraftBanner() {
+            const banner = document.getElementById('draft-alert-banner');
+            const infoEl = document.getElementById('draft-alert-info');
+            if (!banner) return;
+
+            try {
+                const draft = await getActiveDraft();
+                if (draft && (draft.clientName || draft.siteLocation || (draft.checkedStreams && draft.checkedStreams.length > 0) || (draft.observations && draft.observations.length > 0 && draft.observations[0].notes))) {
+                    const timeStr = draft.lastSaved ? new Date(draft.lastSaved).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recently';
+                    const dateStr = draft.dateStr || 'Today';
+                    if (infoEl) {
+                        infoEl.innerHTML = `Client: <strong>${draft.clientName || 'Unnamed Client'}</strong> | Site: <strong>${draft.siteLocation || 'Not Specified'}</strong> | Last saved: <strong>${dateStr} ${timeStr}</strong>`;
+                    }
+                    banner.style.display = 'block';
+                } else {
+                    banner.style.display = 'none';
+                }
+            } catch (e) {
+                console.warn("Could not sync draft banner:", e);
+                banner.style.display = 'none';
+            }
+        }
+
         async function saveActiveDraft() {
             const clientSelect = document.getElementById('clientSelect');
             const siteLocation = document.getElementById('siteLocation');
@@ -2840,7 +3143,11 @@
                 return;
             }
 
-            // Sync observations from textareas to state array
+            // Determine current wizard step (1 or 2)
+            const step2El = document.getElementById('step-2');
+            const isStep2 = step2El && step2El.classList.contains('active');
+
+            // Sync observations from textareas to state array if General Safety
             if (auditType.value !== 'Weekly Waste Area') {
                 safetyObservations.forEach(o => {
                     const el = document.getElementById(`obs-notes-${o.id}`);
@@ -2858,6 +3165,7 @@
                 inspector: inspectorName.value.trim(),
                 inspectionType: auditType.value,
                 editingInspectionId: editingInspectionId,
+                currentStep: isStep2 ? 2 : 1,
                 lastSaved: Date.now()
             };
 
@@ -2898,13 +3206,40 @@
                 });
             }
 
+            // Save to IndexedDB
             await setLocalItem('inspection_active_draft', draft);
-            console.log("Draft auto-saved.");
+
+            // Sync to Cloud Firestore if online and user is logged in
+            try {
+                const user = auth.currentUser;
+                if (user && !isOffline) {
+                    await db.collection("drafts").doc(user.uid).set(draft);
+                }
+            } catch (cloudErr) {
+                console.warn("Could not sync draft to Firestore cloud:", cloudErr);
+            }
+
+            console.log("Draft auto-saved (Step " + draft.currentStep + ")");
         }
 
         async function clearActiveDraft() {
+            if (autoSaveTimer) {
+                clearTimeout(autoSaveTimer);
+                autoSaveTimer = null;
+            }
             await removeLocalItem('inspection_active_draft');
+
+            try {
+                const user = auth.currentUser;
+                if (user && !isOffline) {
+                    await db.collection("drafts").doc(user.uid).delete();
+                }
+            } catch (cloudErr) {
+                console.warn("Could not delete draft from Firestore cloud:", cloudErr);
+            }
+
             console.log("Draft cleared.");
+            await syncDraftBanner();
             await updateQueueIndicator();
             await renderInspectionsLog();
         }
@@ -2913,8 +3248,7 @@
             if (event) event.stopPropagation();
 
             if (!draft) {
-                const d = await getLocalItem('inspection_active_draft');
-                if (d) draft = d;
+                draft = await getActiveDraft();
             }
             if (!draft) return;
 
@@ -2936,7 +3270,7 @@
                 document.querySelectorAll('.stream-checkbox').forEach(cb => cb.checked = false);
                 
                 const grid = document.getElementById('streamsGrid');
-                draft.checkedStreams.forEach(stream => {
+                (draft.checkedStreams || []).forEach(stream => {
                     const checkboxes = Array.from(document.querySelectorAll('.stream-checkbox'));
                     const match = checkboxes.find(cb => cb.value.toLowerCase() === stream.toLowerCase());
                     if (match) {
@@ -2945,7 +3279,7 @@
                         const label = document.createElement('label');
                         label.className = 'stream-card';
                         label.innerHTML = `
-                            <input type="checkbox" value="${stream}" checked class="stream-checkbox">
+                            <input type="checkbox" value="${stream}" checked class="stream-checkbox" onchange="triggerAutoSave()">
                             <span>${stream}</span>
                         `;
                         grid.appendChild(label);
@@ -2953,12 +3287,12 @@
                 });
 
                 auditState.streams = {};
-                for (let streamName in draft.streams) {
+                for (let streamName in (draft.streams || {})) {
                     auditState.streams[streamName] = {
                         questions: {},
                         generalNotes: draft.streams[streamName].generalNotes || ""
                     };
-                    for (let qIdx in draft.streams[streamName].questions) {
+                    for (let qIdx in (draft.streams[streamName].questions || {})) {
                         const q = draft.streams[streamName].questions[qIdx];
                         auditState.streams[streamName].questions[qIdx] = {
                             answer: q.answer,
@@ -2978,13 +3312,13 @@
                     const label = document.createElement('label');
                     label.className = 'stream-card';
                     label.innerHTML = `
-                        <input type="radio" name="safetyReason" value="${reason}" checked class="reason-radio">
+                        <input type="radio" name="safetyReason" value="${reason}" checked class="reason-radio" onchange="triggerAutoSave()">
                         <span>${reason}</span>
                     `;
                     grid.appendChild(label);
                 }
 
-                safetyObservations = draft.observations.map(o => {
+                safetyObservations = (draft.observations || []).map(o => {
                     const photos = o.photos || (o.photo ? [o.photo] : []);
                     return {
                         id: o.id,
@@ -2994,6 +3328,9 @@
                         photos: photos
                     };
                 });
+                if (safetyObservations.length === 0) {
+                    safetyObservations = [{ id: 1, notes: "", citations: "", selectedCitations: [], photos: [] }];
+                }
                 observationCounter = safetyObservations.length;
             }
 
@@ -3005,17 +3342,35 @@
                 document.getElementById('audit-details-title').textContent = "Audit Details (Draft)";
             }
 
-            // Open the form view
-            await switchToView('inspection');
-            
-            // Re-generate step fields
-            generateInspectionFields();
+            // If draft was on Step 2, jump directly to Step 2!
+            if (draft.currentStep === 2) {
+                // Move indicator status & views to step 2
+                document.getElementById('wiz-step-1').className = '';
+                document.getElementById('wiz-step-2').className = 'active';
+                document.getElementById('step-1').classList.remove('active');
+                document.getElementById('step-2').classList.add('active');
+                generateInspectionFields();
+            } else {
+                backToStep1();
+            }
+
+            // Open the form view without re-prompting
+            document.querySelectorAll('.view-container').forEach(view => {
+                view.classList.remove('active');
+                view.style.display = 'none';
+            });
+            const activeView = document.getElementById('view-inspection');
+            if (activeView) {
+                activeView.classList.add('active');
+                activeView.style.display = 'block';
+            }
+
             alert("Draft successfully restored!");
         };
 
         window.discardDraftFromLog = async function(event) {
             if (event) event.stopPropagation();
-            if (confirm("Are you sure you want to discard this local draft? Any unsaved progress will be permanently lost.")) {
+            if (confirm("Are you sure you want to discard this inspection draft? Any unsaved progress will be permanently lost.")) {
                 await clearActiveDraft();
             }
         };
@@ -3307,7 +3662,7 @@ CRITICAL CONSTRAINTS:
                 alert("Inspection saved locally in Offline sync cache!");
                 await resetForm();
                 backToStep1();
-                await renderInspectionsLog();
+                await switchToView('history');
             } else {
                 try {
                     // Generate new doc reference to get the ID beforehand for Storage folder
@@ -3319,6 +3674,7 @@ CRITICAL CONSTRAINTS:
                     alert("Inspection Report uploaded successfully to Cloud Firebase!");
                     await resetForm();
                     backToStep1();
+                    await switchToView('history');
                 } catch (error) {
                     console.error("Firestore/Storage upload failed, caching locally:", error);
                     const queue = await getQueue();
@@ -3327,7 +3683,7 @@ CRITICAL CONSTRAINTS:
                     alert("Network connection error. Report cached in local sync queue.");
                     await resetForm();
                     backToStep1();
-                    await renderInspectionsLog();
+                    await switchToView('history');
                 }
             }
         }
@@ -3567,9 +3923,298 @@ CRITICAL CONSTRAINTS:
             await renderInspectionsLog();
         }
 
+        // History State & Pagination Variables
+        let historyCurrentPage = 1;
+        let historyPageSize = 25;
+        let historySearchQuery = "";
+        let historyClientFilter = "";
+        let historyTypeFilter = "";
+        let historyDateFilter = "1y"; // Default to 1 year
+        let historyStartDate = "";
+        let historyEndDate = "";
+
+        // Helper to parse 'YYYY-MM-DD' into a Date object safely at midnight local time
+        function parseReportDate(dateStr) {
+            if (!dateStr) return null;
+            const parts = dateStr.split('-');
+            if (parts.length !== 3) return null;
+            const y = parseInt(parts[0], 10);
+            const m = parseInt(parts[1], 10) - 1;
+            const d = parseInt(parts[2], 10);
+            if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+            return new Date(y, m, d);
+        }
+
+        // Filter Inspections list based on active filters
+        function filterInspectionsList(list) {
+            const searchLower = historySearchQuery.trim().toLowerCase();
+            const clientLower = historyClientFilter.trim().toLowerCase();
+
+            return list.filter(ins => {
+                const isDraft = ins.isDraft;
+
+                // 1. Client Filter
+                if (clientLower) {
+                    const insClient = (ins.clientName || "").trim().toLowerCase();
+                    if (insClient !== clientLower) return false;
+                }
+
+                // 2. Inspection Type Filter
+                if (historyTypeFilter) {
+                    if (ins.inspectionType !== historyTypeFilter) return false;
+                }
+
+                // 3. Search Query Filter
+                if (searchLower) {
+                    const clientMatch = (ins.clientName || "").toLowerCase().includes(searchLower);
+                    const siteMatch = (ins.siteLocation || "").toLowerCase().includes(searchLower);
+                    const inspectorMatch = (ins.inspector || "").toLowerCase().includes(searchLower);
+                    const typeMatch = (ins.inspectionType || "").toLowerCase().includes(searchLower);
+                    const reasonMatch = (ins.safetyReason || "").toLowerCase().includes(searchLower);
+                    const dateMatch = (ins.dateStr || "").toLowerCase().includes(searchLower);
+                    
+                    let notesMatch = false;
+                    if (ins.observations) {
+                        if (typeof ins.observations === 'string') {
+                            notesMatch = ins.observations.toLowerCase().includes(searchLower);
+                        } else if (Array.isArray(ins.observations)) {
+                            notesMatch = ins.observations.some(o => (o.notes || "").toLowerCase().includes(searchLower) || (o.citations || "").toLowerCase().includes(searchLower));
+                        }
+                    }
+                    if (ins.wasteStreams && Array.isArray(ins.wasteStreams)) {
+                        notesMatch = notesMatch || ins.wasteStreams.some(s => 
+                            (s.streamName || "").toLowerCase().includes(searchLower) || 
+                            (s.generalNotes || "").toLowerCase().includes(searchLower)
+                        );
+                    }
+
+                    if (!clientMatch && !siteMatch && !inspectorMatch && !typeMatch && !reasonMatch && !dateMatch && !notesMatch) {
+                        return false;
+                    }
+                }
+
+                // 4. Date Range Filter (Drafts bypass unless date range is strict)
+                if (historyDateFilter !== 'all' && !isDraft) {
+                    const rDate = parseReportDate(ins.dateStr);
+                    if (!rDate) return true; // If no valid date, keep it
+
+                    if (historyDateFilter === '30d') {
+                        const cutoff = new Date();
+                        cutoff.setDate(cutoff.getDate() - 30);
+                        cutoff.setHours(0, 0, 0, 0);
+                        if (rDate < cutoff) return false;
+                    } else if (historyDateFilter === '90d') {
+                        const cutoff = new Date();
+                        cutoff.setDate(cutoff.getDate() - 90);
+                        cutoff.setHours(0, 0, 0, 0);
+                        if (rDate < cutoff) return false;
+                    } else if (historyDateFilter === '1y') {
+                        const cutoff = new Date();
+                        cutoff.setFullYear(cutoff.getFullYear() - 1);
+                        cutoff.setHours(0, 0, 0, 0);
+                        if (rDate < cutoff) return false;
+                    } else if (historyDateFilter === '2y') {
+                        const cutoff = new Date();
+                        cutoff.setFullYear(cutoff.getFullYear() - 2);
+                        cutoff.setHours(0, 0, 0, 0);
+                        if (rDate < cutoff) return false;
+                    } else if (historyDateFilter === 'custom') {
+                        if (historyStartDate) {
+                            const start = parseReportDate(historyStartDate);
+                            if (start) {
+                                start.setHours(0, 0, 0, 0);
+                                if (rDate < start) return false;
+                            }
+                        }
+                        if (historyEndDate) {
+                            const end = parseReportDate(historyEndDate);
+                            if (end) {
+                                end.setHours(23, 59, 59, 999);
+                                if (rDate > end) return false;
+                            }
+                        }
+                    }
+                }
+
+                return true;
+            });
+        }
+
+        // Handle Filter Changes
+        window.handleHistoryFilterChange = function() {
+            const searchInput = document.getElementById('history-search-input');
+            const clientSelect = document.getElementById('history-client-filter');
+            const typeSelect = document.getElementById('history-type-filter');
+            const startDateInput = document.getElementById('history-start-date');
+            const endDateInput = document.getElementById('history-end-date');
+
+            if (searchInput) historySearchQuery = searchInput.value;
+            if (clientSelect) historyClientFilter = clientSelect.value;
+            if (typeSelect) historyTypeFilter = typeSelect.value;
+            if (startDateInput) historyStartDate = startDateInput.value;
+            if (endDateInput) historyEndDate = endDateInput.value;
+
+            historyCurrentPage = 1;
+            renderInspectionsLog();
+        };
+
+        // Handle Date Filter Change (Toggles custom date box)
+        window.handleHistoryDateFilterChange = function() {
+            const dateSelect = document.getElementById('history-date-filter');
+            const customContainer = document.getElementById('history-custom-date-container');
+            
+            if (dateSelect) {
+                historyDateFilter = dateSelect.value;
+                if (customContainer) {
+                    customContainer.style.display = (historyDateFilter === 'custom') ? 'block' : 'none';
+                }
+            }
+
+            historyCurrentPage = 1;
+            renderInspectionsLog();
+        };
+
+        // Handle Page Size Change
+        window.handlePageSizeChange = function(newSize) {
+            historyPageSize = parseInt(newSize, 10) || 25;
+            historyCurrentPage = 1;
+            renderInspectionsLog();
+        };
+
+        // Go to specific page
+        window.goToHistoryPage = function(page) {
+            historyCurrentPage = page;
+            renderInspectionsLog();
+            const tableEl = document.querySelector('.log-table');
+            if (tableEl) {
+                tableEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        };
+
+        // Reset all history filters
+        window.resetHistoryFilters = function() {
+            historySearchQuery = "";
+            historyClientFilter = "";
+            historyTypeFilter = "";
+            historyDateFilter = "1y";
+            historyStartDate = "";
+            historyEndDate = "";
+            historyCurrentPage = 1;
+
+            const searchInput = document.getElementById('history-search-input');
+            const clientSelect = document.getElementById('history-client-filter');
+            const typeSelect = document.getElementById('history-type-filter');
+            const dateSelect = document.getElementById('history-date-filter');
+            const startDateInput = document.getElementById('history-start-date');
+            const endDateInput = document.getElementById('history-end-date');
+            const customContainer = document.getElementById('history-custom-date-container');
+
+            if (searchInput) searchInput.value = "";
+            if (clientSelect) clientSelect.value = "";
+            if (typeSelect) typeSelect.value = "";
+            if (dateSelect) dateSelect.value = "1y";
+            if (startDateInput) startDateInput.value = "";
+            if (endDateInput) endDateInput.value = "";
+            if (customContainer) customContainer.style.display = "none";
+
+            renderInspectionsLog();
+        };
+
+        // Render Pagination Nav Buttons
+        function renderPaginationControls(totalItems, totalPages) {
+            const navContainer = document.getElementById('history-pagination-nav');
+            const summaryContainer = document.getElementById('history-pagination-summary');
+            if (!navContainer || !summaryContainer) return;
+
+            // 1. Update summary text
+            if (totalItems === 0) {
+                summaryContainer.innerHTML = 'Showing <strong>0</strong> inspections';
+            } else {
+                const start = (historyCurrentPage - 1) * historyPageSize + 1;
+                const end = Math.min(historyCurrentPage * historyPageSize, totalItems);
+                summaryContainer.innerHTML = `Showing <strong>${start}–${end}</strong> of <strong>${totalItems}</strong> inspection${totalItems === 1 ? '' : 's'}`;
+            }
+
+            // 2. Generate pagination navigation buttons
+            navContainer.innerHTML = '';
+            if (totalPages <= 1) return;
+
+            // First Button
+            const firstBtn = document.createElement('button');
+            firstBtn.className = 'page-btn';
+            firstBtn.innerHTML = '«';
+            firstBtn.title = 'First Page';
+            firstBtn.disabled = (historyCurrentPage === 1);
+            firstBtn.onclick = () => goToHistoryPage(1);
+            navContainer.appendChild(firstBtn);
+
+            // Prev Button
+            const prevBtn = document.createElement('button');
+            prevBtn.className = 'page-btn';
+            prevBtn.innerHTML = '‹ Prev';
+            prevBtn.title = 'Previous Page';
+            prevBtn.disabled = (historyCurrentPage === 1);
+            prevBtn.onclick = () => goToHistoryPage(historyCurrentPage - 1);
+            navContainer.appendChild(prevBtn);
+
+            // Determine page numbers to display with smart ellipsis
+            const pages = [];
+            if (totalPages <= 7) {
+                for (let i = 1; i <= totalPages; i++) pages.push(i);
+            } else {
+                pages.push(1);
+                if (historyCurrentPage > 4) {
+                    pages.push('...');
+                }
+                const startMiddle = Math.max(2, historyCurrentPage - 1);
+                const endMiddle = Math.min(totalPages - 1, historyCurrentPage + 1);
+                for (let i = startMiddle; i <= endMiddle; i++) {
+                    if (!pages.includes(i)) pages.push(i);
+                }
+                if (historyCurrentPage < totalPages - 3) {
+                    pages.push('...');
+                }
+                if (!pages.includes(totalPages)) pages.push(totalPages);
+            }
+
+            pages.forEach(p => {
+                if (p === '...') {
+                    const span = document.createElement('span');
+                    span.className = 'page-ellipsis';
+                    span.textContent = '...';
+                    navContainer.appendChild(span);
+                } else {
+                    const pBtn = document.createElement('button');
+                    pBtn.className = `page-btn ${p === historyCurrentPage ? 'active' : ''}`;
+                    pBtn.textContent = p;
+                    pBtn.onclick = () => goToHistoryPage(p);
+                    navContainer.appendChild(pBtn);
+                }
+            });
+
+            // Next Button
+            const nextBtn = document.createElement('button');
+            nextBtn.className = 'page-btn';
+            nextBtn.innerHTML = 'Next ›';
+            nextBtn.title = 'Next Page';
+            nextBtn.disabled = (historyCurrentPage === totalPages);
+            nextBtn.onclick = () => goToHistoryPage(historyCurrentPage + 1);
+            navContainer.appendChild(nextBtn);
+
+            // Last Button
+            const lastBtn = document.createElement('button');
+            lastBtn.className = 'page-btn';
+            lastBtn.innerHTML = '»';
+            lastBtn.title = 'Last Page';
+            lastBtn.disabled = (historyCurrentPage === totalPages);
+            lastBtn.onclick = () => goToHistoryPage(totalPages);
+            navContainer.appendChild(lastBtn);
+        }
+
         // Render Log entries
         async function renderInspectionsLog() {
             const tbody = document.getElementById('inspectionsLogBody');
+            if (!tbody) return;
             
             // Build temporary array combining Firestore + local queue
             const queuedItems = (await getQueue()).map((item, idx) => ({
@@ -3579,10 +4224,10 @@ CRITICAL CONSTRAINTS:
                 dateStr: item.dateStr
             }));
 
-            // Check if there is an active draft locally
-            const draft = await getLocalItem('inspection_active_draft');
+            // Check if there is an active draft locally or in cloud
+            const draft = await getActiveDraft();
             let draftItem = [];
-            if (draft) {
+            if (draft && (draft.clientName || draft.siteLocation || (draft.checkedStreams && draft.checkedStreams.length > 0) || (draft.observations && draft.observations.length > 0 && draft.observations[0].notes))) {
                 draftItem.push({
                     ...draft,
                     isDraft: true,
@@ -3594,12 +4239,47 @@ CRITICAL CONSTRAINTS:
             const combinedList = [...draftItem, ...queuedItems, ...allInspections];
 
             if (combinedList.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem;">No inspections logged yet.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2.5rem;">No inspections logged yet.</td></tr>`;
+                renderPaginationControls(0, 1);
+                await updateQueueIndicator();
                 return;
             }
 
+            // Apply search & filters
+            const filteredList = filterInspectionsList(combinedList);
+
+            if (filteredList.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2.5rem;">
+                            No inspections match your active search / filters.
+                            <br>
+                            <button type="button" class="btn-pdf" onclick="resetHistoryFilters()" style="margin-top: 0.75rem; border-color: var(--accent-blue); color: var(--accent-blue); background: var(--accent-blue-light);">
+                                Clear Filters
+                            </button>
+                        </td>
+                    </tr>
+                `;
+                renderPaginationControls(0, 1);
+                await updateQueueIndicator();
+                return;
+            }
+
+            // Pagination calculation
+            const totalPages = Math.ceil(filteredList.length / historyPageSize) || 1;
+            if (historyCurrentPage > totalPages) {
+                historyCurrentPage = totalPages;
+            }
+            if (historyCurrentPage < 1) {
+                historyCurrentPage = 1;
+            }
+
+            const startIndex = (historyCurrentPage - 1) * historyPageSize;
+            const endIndex = Math.min(startIndex + historyPageSize, filteredList.length);
+            const pageItems = filteredList.slice(startIndex, endIndex);
+
             tbody.innerHTML = '';
-            combinedList.forEach(ins => {
+            pageItems.forEach(ins => {
                 const tr = document.createElement('tr');
                 if (ins.isDraft) {
                     tr.style.background = '#f0f9ff'; // distinct light blue background for local draft
@@ -3666,6 +4346,7 @@ CRITICAL CONSTRAINTS:
                 tbody.appendChild(tr);
             });
 
+            renderPaginationControls(filteredList.length, totalPages);
             await updateQueueIndicator();
         }
 
@@ -3697,6 +4378,16 @@ CRITICAL CONSTRAINTS:
                 report = queue[idx];
             } else {
                 report = allInspections.find(i => i.id === id);
+                if (!report) {
+                    try {
+                        const docSnap = await db.collection("inspections").doc(id).get();
+                        if (docSnap.exists) {
+                            report = { id: docSnap.id, ...docSnap.data() };
+                        }
+                    } catch (err) {
+                        console.warn("Direct fetch for reopen report failed:", err);
+                    }
+                }
             }
 
             if (!report) {
@@ -3849,6 +4540,16 @@ CRITICAL CONSTRAINTS:
                 report = (await getQueue())[idx];
             } else {
                 report = allInspections.find(i => i.id === id);
+                if (!report) {
+                    try {
+                        const docSnap = await db.collection("inspections").doc(id).get();
+                        if (docSnap.exists) {
+                            report = { id: docSnap.id, ...docSnap.data() };
+                        }
+                    } catch (err) {
+                        console.warn("Direct fetch for print report failed:", err);
+                    }
+                }
             }
 
             if (!report) {
