@@ -1235,10 +1235,13 @@
 
         <!-- View 3: Inspection Wizard -->
         <div id="view-inspection" class="view-container">
-            <div style="margin-bottom: 1.5rem;">
+            <div style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
                 <button type="button" class="btn-primary" style="background: #64748b; padding: 0.5rem 1.25rem; font-size: 0.9rem; width: auto;" onclick="cancelInspection()">
                     &larr; Cancel & Back to Dashboard
                 </button>
+                <div id="draft-autosave-indicator" style="font-size: 0.825rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.4rem; background: #f8fafc; padding: 0.35rem 0.85rem; border-radius: 9999px; border: 1px solid var(--border-color); box-shadow: var(--shadow-sm);">
+                    <span id="draft-autosave-icon">💾</span> <span id="draft-autosave-text">Autosave active (every 30s)</span>
+                </div>
             </div>
 
             <div class="panel" style="width: 100%;">
@@ -2057,6 +2060,13 @@
                 activeView.style.display = 'block';
             }
             
+            // Manage 30-second autosave heartbeat based on active view
+            if (viewId === 'inspection') {
+                startAutoSaveHeartbeat();
+            } else {
+                stopAutoSaveHeartbeat();
+            }
+
             // If opening landing, sync draft alert banner
             if (viewId === 'landing') {
                 await syncDraftBanner();
@@ -2559,6 +2569,7 @@
             if (obs) {
                 obs.notes = notes;
             }
+            triggerAutoSave();
         };
 
         window.updateObservationCitations = function(id, citations) {
@@ -2566,6 +2577,7 @@
             if (obs) {
                 obs.citations = citations;
             }
+            triggerAutoSave();
         };
 
         window.toggleRegHelper = function(obsId) {
@@ -3060,11 +3072,170 @@
 
         // Draft Auto-Save & Recovery Helper Functions
         let autoSaveTimer = null;
+        let autoSaveHeartbeatTimer = null;
+
         function triggerAutoSave() {
             if (autoSaveTimer) clearTimeout(autoSaveTimer);
             autoSaveTimer = setTimeout(() => {
                 saveActiveDraft();
             }, 800);
+        }
+
+        // Visual Autosave Indicator in inspection wizard header
+        function updateAutoSaveIndicator(status) {
+            const iconEl = document.getElementById('draft-autosave-icon');
+            const textEl = document.getElementById('draft-autosave-text');
+            if (!iconEl || !textEl) return;
+
+            if (status === 'saving') {
+                iconEl.textContent = '⏳';
+                textEl.textContent = 'Autosaving draft...';
+            } else if (status === 'saved') {
+                const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                iconEl.textContent = '✓';
+                textEl.textContent = `Autosaved ${timeStr}`;
+            } else if (status === 'offline') {
+                const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                iconEl.textContent = '💾';
+                textEl.textContent = `Saved locally (offline) ${timeStr}`;
+            } else {
+                iconEl.textContent = '💾';
+                textEl.textContent = 'Autosave active (every 30s)';
+            }
+        }
+
+        // 30-Second Recurring Heartbeat
+        function startAutoSaveHeartbeat() {
+            stopAutoSaveHeartbeat();
+            updateAutoSaveIndicator('active');
+            autoSaveHeartbeatTimer = setInterval(async () => {
+                const currentView = document.querySelector('.view-container.active') || document.querySelector('.view-container:not([style*="display: none"])');
+                if (currentView && currentView.id === 'view-inspection') {
+                    await saveActiveDraft();
+                }
+            }, 30000); // exactly every 30 seconds
+            console.log("Autosave 30s heartbeat started.");
+        }
+
+        function stopAutoSaveHeartbeat() {
+            if (autoSaveHeartbeatTimer) {
+                clearInterval(autoSaveHeartbeatTimer);
+                autoSaveHeartbeatTimer = null;
+                console.log("Autosave 30s heartbeat stopped.");
+            }
+        }
+
+        // Helper to compress photos down into lightweight thumbnails for Cloud Firestore (prevents exceeding 1MB limit)
+        function compressDraftPhotoForCloud(dataUrl, maxWidth = 350, quality = 0.35) {
+            return new Promise((resolve) => {
+                if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) {
+                    return resolve(dataUrl);
+                }
+                const img = new Image();
+                img.onload = function() {
+                    try {
+                        let w = img.width;
+                        let h = img.height;
+                        if (w > maxWidth || h > maxWidth) {
+                            if (w > h) {
+                                h = Math.round((h * maxWidth) / w);
+                                w = maxWidth;
+                            } else {
+                                w = Math.round((w * maxWidth) / h);
+                                h = maxWidth;
+                            }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const thumb = canvas.toDataURL('image/jpeg', quality);
+                        resolve(thumb);
+                    } catch (e) {
+                        console.warn("Could not compress thumbnail for cloud draft:", e);
+                        resolve(dataUrl);
+                    }
+                };
+                img.onerror = function() {
+                    resolve(dataUrl);
+                };
+                img.src = dataUrl;
+            });
+        }
+
+        // Clone and compress draft photos so Cloud Firestore document never exceeds 1MB
+        async function prepareCloudDraft(draft) {
+            try {
+                const cloudDraft = JSON.parse(JSON.stringify(draft));
+                if (cloudDraft.inspectionType === 'Weekly Waste Area') {
+                    if (cloudDraft.streams) {
+                        for (const sName in cloudDraft.streams) {
+                            const sObj = cloudDraft.streams[sName];
+                            if (sObj && sObj.questions) {
+                                for (const qIdx in sObj.questions) {
+                                    if (sObj.questions[qIdx] && sObj.questions[qIdx].photo) {
+                                        sObj.questions[qIdx].photo = await compressDraftPhotoForCloud(sObj.questions[qIdx].photo);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if (cloudDraft.observations && Array.isArray(cloudDraft.observations)) {
+                        for (const obs of cloudDraft.observations) {
+                            if (obs.photos && Array.isArray(obs.photos)) {
+                                for (let i = 0; i < obs.photos.length; i++) {
+                                    if (obs.photos[i]) {
+                                        obs.photos[i] = await compressDraftPhotoForCloud(obs.photos[i]);
+                                    }
+                                }
+                                obs.photo = obs.photos[0] || null;
+                            } else if (obs.photo) {
+                                obs.photo = await compressDraftPhotoForCloud(obs.photo);
+                            }
+                        }
+                    }
+                }
+                return cloudDraft;
+            } catch (err) {
+                console.warn("Error preparing cloud draft:", err);
+                return draft;
+            }
+        }
+
+        // Merge local high-res photos into cloud draft when restoring on the same device
+        function mergeLocalPhotosIntoCloudDraft(localDraft, cloudDraft) {
+            if (!localDraft || !cloudDraft) return;
+            try {
+                if (cloudDraft.inspectionType === 'Weekly Waste Area') {
+                    if (localDraft.streams && cloudDraft.streams) {
+                        for (const sName in cloudDraft.streams) {
+                            if (localDraft.streams[sName] && localDraft.streams[sName].questions && cloudDraft.streams[sName].questions) {
+                                for (const qIdx in cloudDraft.streams[sName].questions) {
+                                    const lQ = localDraft.streams[sName].questions[qIdx];
+                                    const cQ = cloudDraft.streams[sName].questions[qIdx];
+                                    if (lQ && lQ.photo && cQ) {
+                                        cQ.photo = lQ.photo;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if (localDraft.observations && cloudDraft.observations) {
+                        cloudDraft.observations.forEach((cObs, idx) => {
+                            const lObs = localDraft.observations.find(o => o.id === cObs.id) || localDraft.observations[idx];
+                            if (lObs && lObs.photos && lObs.photos.length > 0) {
+                                cObs.photos = lObs.photos;
+                                cObs.photo = lObs.photo || lObs.photos[0];
+                            }
+                        });
+                    }
+                }
+            } catch (err) {
+                console.warn("Error merging local photos into cloud draft:", err);
+            }
         }
 
         // Get active draft by checking local IndexedDB cache and Cloud Firestore
@@ -3088,6 +3259,7 @@
                 const localTime = localDraft.lastSaved || 0;
                 const cloudTime = cloudDraft.lastSaved || 0;
                 if (cloudTime > localTime) {
+                    mergeLocalPhotosIntoCloudDraft(localDraft, cloudDraft);
                     await setLocalItem('inspection_active_draft', cloudDraft);
                     return cloudDraft;
                 } else {
@@ -3142,6 +3314,8 @@
             if (!currentView || currentView.id !== 'view-inspection') {
                 return;
             }
+
+            updateAutoSaveIndicator('saving');
 
             // Determine current wizard step (1 or 2)
             const step2El = document.getElementById('step-2');
@@ -3206,19 +3380,22 @@
                 });
             }
 
-            // Save to IndexedDB
+            // Save full-resolution photos & notes to local IndexedDB (instant offline persistence)
             await setLocalItem('inspection_active_draft', draft);
 
-            // Sync to Cloud Firestore if online and user is logged in
+            // Sync size-safe copy to Cloud Firestore if online and user is logged in
             try {
                 const user = auth.currentUser;
                 if (user && !isOffline) {
-                    await db.collection("drafts").doc(user.uid).set(draft);
+                    const cloudDraft = await prepareCloudDraft(draft);
+                    await db.collection("drafts").doc(user.uid).set(cloudDraft);
+                    console.log("Draft successfully synced to Cloud Firestore.");
                 }
             } catch (cloudErr) {
                 console.warn("Could not sync draft to Firestore cloud:", cloudErr);
             }
 
+            updateAutoSaveIndicator(isOffline ? 'offline' : 'saved');
             console.log("Draft auto-saved (Step " + draft.currentStep + ")");
         }
 
@@ -3227,6 +3404,8 @@
                 clearTimeout(autoSaveTimer);
                 autoSaveTimer = null;
             }
+            stopAutoSaveHeartbeat();
+            updateAutoSaveIndicator('active');
             await removeLocalItem('inspection_active_draft');
 
             try {
@@ -3365,6 +3544,8 @@
                 activeView.style.display = 'block';
             }
 
+            startAutoSaveHeartbeat();
+            updateAutoSaveIndicator('saved');
             alert("Draft successfully restored!");
         };
 
