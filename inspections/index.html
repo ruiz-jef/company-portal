@@ -325,6 +325,11 @@
             box-shadow: 0 1px 3px rgba(239, 68, 68, 0.1);
         }
 
+        /* Checklist question not answered yet (Yes, No or N/A is required before submitting) */
+        .question-row.unanswered {
+            border-left: 4px solid #f59e0b;
+        }
+
         .question-header-row {
             display: flex;
             justify-content: space-between;
@@ -1597,7 +1602,7 @@
 
         // Audit Form State object
         let auditState = {
-            streams: {} // Maps streamName -> { questions: { qIndex -> { answer: "N/A", note: "", photo: null } }, generalNotes: "" }
+            streams: {} // Maps streamName -> { questions: { qIndex -> { answer: null | "Yes" | "No" | "N/A", note: "", photo: null } }, generalNotes: "" }
         };
         
         // Common OSHA regulations for site inspections helper (Cal/OSHA primary where available)
@@ -2096,10 +2101,22 @@
             await switchToView('landing');
         };
 
+        // Today's date as YYYY-MM-DD in the device's local time zone.
+        // (toISOString() gives the UTC date, which is already "tomorrow" after 4 PM Pacific.)
+        function localDateString(d = new Date()) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        // Inspector name matched from the signed-in email; pre-filled on each new inspection
+        let defaultInspectorName = '';
+
         // Auto-fill Dates & Inspector Name
         document.addEventListener('DOMContentLoaded', () => {
             const today = new Date();
-            document.getElementById('auditDate').value = today.toISOString().substring(0, 10);
+            document.getElementById('auditDate').value = localDateString(today);
             
             const timeStr = today.toTimeString().substring(0, 5);
             document.getElementById('auditTime').value = timeStr;
@@ -2110,16 +2127,26 @@
                     const email = user.email.toLowerCase();
                     const select = document.getElementById('inspectorName');
                     
-                    if (email.includes('fernando') || email.includes('ruiz')) {
-                        select.value = 'Fernando Ruiz';
-                    } else if (email.includes('jefte') || email.includes('abencerraje')) {
-                        select.value = 'Jefte Abencerraje';
-                    } else if (email.includes('juan') || email.includes('villarreal') || email.includes('villareal')) {
-                        select.value = 'Juan Villarreal';
-                    } else if (email.includes('david') || email.includes('meza')) {
-                        select.value = 'David Meza';
-                    } else if (email.includes('josue') || email.includes('mercado')) {
-                        select.value = 'Josue Mercado';
+                    // Match on the part of the address before "@" only. Every staff address ends in
+                    // @ruizinc.net, which contains "ruiz", so checking the whole address picked
+                    // Fernando Ruiz for everyone.
+                    const localPart = email.split('@')[0];
+                    let detectedName = '';
+                    if (localPart.includes('jefte') || localPart.includes('abencerraje')) {
+                        detectedName = 'Jefte Abencerraje';
+                    } else if (localPart.includes('juan') || localPart.includes('villarreal') || localPart.includes('villareal')) {
+                        detectedName = 'Juan Villarreal';
+                    } else if (localPart.includes('david') || localPart.includes('meza')) {
+                        detectedName = 'David Meza';
+                    } else if (localPart.includes('josue') || localPart.includes('mercado')) {
+                        detectedName = 'Josue Mercado';
+                    } else if (localPart.includes('fernando') || localPart.includes('ruiz')) {
+                        detectedName = 'Fernando Ruiz';
+                    }
+                    defaultInspectorName = detectedName;
+                    // Don't overwrite an inspector that is already chosen (resumed draft or reopened report)
+                    if (detectedName && !select.value) {
+                        select.value = detectedName;
                     }
 
                     // Asynchronously fetch shared Gemini API Key from Firestore config
@@ -2273,7 +2300,8 @@
             const date = document.getElementById('auditDate').value;
             const time = document.getElementById('auditTime').value;
 
-            if (!client || !site || !date || !time) {
+            const inspector = document.getElementById('inspectorName').value;
+            if (!client || !site || !date || !time || !inspector) {
                 alert("Please fill in all general preface details first.");
                 return;
             }
@@ -2330,10 +2358,10 @@
                             questions: {},
                             generalNotes: ""
                         };
-                        // Default all answers to 'N/A'
+                        // Start every question unanswered: the inspector must pick Yes, No or N/A
                         checklistQuestions.forEach((q, qIdx) => {
                             auditState.streams[stream].questions[qIdx] = {
-                                answer: "N/A",
+                                answer: null,
                                 note: "",
                                 photo: null
                             };
@@ -2352,7 +2380,7 @@
 
                     checklistQuestions.forEach((q, qIdx) => {
                         const qState = auditState.streams[stream].questions[qIdx];
-                        const rowClass = (q.violateOn === qState.answer) ? 'question-row violation' : 'question-row';
+                        const rowClass = (q.violateOn === qState.answer) ? 'question-row violation' : (qState.answer ? 'question-row' : 'question-row unanswered');
                         
                         // Check selected states
                         const selNA = qState.answer === 'N/A' ? 'class="selected-na"' : '';
@@ -2739,6 +2767,7 @@
             // Clear prior states
             buttons.forEach(btn => btn.className = '');
             row.classList.remove('violation');
+            row.classList.remove('unanswered');
 
             // Apply selected class styles
             const isViolate = q.violateOn === answer;
@@ -3355,9 +3384,9 @@
                             generalNotes: auditState.streams[stream].generalNotes || ""
                         };
                         checklistQuestions.forEach((q, idx) => {
-                            const answerObj = (auditState.streams[stream].questions && auditState.streams[stream].questions[idx]) || { answer: "Compliant", note: "", photo: null };
+                            const answerObj = (auditState.streams[stream].questions && auditState.streams[stream].questions[idx]) || { answer: null, note: "", photo: null };
                             draft.streams[stream].questions[idx] = {
-                                answer: answerObj.answer,
+                                answer: answerObj.answer ?? null,
                                 note: answerObj.note || "",
                                 photo: answerObj.photo || null
                             };
@@ -3731,6 +3760,8 @@ CRITICAL CONSTRAINTS:
             const inspector = document.getElementById('inspectorName').value;
             const auditType = document.getElementById('auditType').value;
 
+            const currentUser = auth.currentUser;
+
             // package inspection payload
             let reportData = {
                 clientName: clientName,
@@ -3740,11 +3771,34 @@ CRITICAL CONSTRAINTS:
                 inspector: inspector,
                 inspectionType: auditType,
                 timestamp: firebase.firestore.Timestamp.now(),
-                violationsCount: 0
+                violationsCount: 0,
+                // Signed-in account that submitted the report (separate from the Inspector dropdown)
+                submittedBy: currentUser ? currentUser.email : null,
+                submittedByUid: currentUser ? currentUser.uid : null
             };
 
             if (auditType === 'Weekly Waste Area') {
                 const checkedStreams = Array.from(document.querySelectorAll('.stream-checkbox:checked')).map(cb => cb.value);
+
+                // Every checklist question needs an answer (Yes, No or N/A) before the report can be submitted
+                const unanswered = [];
+                checkedStreams.forEach((stream, sIdx) => {
+                    const qMap = (auditState.streams[stream] && auditState.streams[stream].questions) || {};
+                    checklistQuestions.forEach((q, idx) => {
+                        const ans = qMap[idx] ? qMap[idx].answer : null;
+                        if (ans !== 'Yes' && ans !== 'No' && ans !== 'N/A') {
+                            unanswered.push({ stream: stream, sIdx: sIdx, qIdx: idx });
+                        }
+                    });
+                });
+                if (unanswered.length > 0) {
+                    const first = unanswered[0];
+                    const firstRow = document.getElementById(`row-${first.sIdx}-${first.qIdx}`);
+                    if (firstRow) firstRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    alert(`${unanswered.length} checklist question${unanswered.length > 1 ? 's still need' : ' still needs'} an answer (Yes, No or N/A).\n\nFirst one: question ${first.qIdx + 1} under "${first.stream}".`);
+                    return;
+                }
+
                 const streamAudits = [];
                 let totalViolations = 0;
 
@@ -3819,6 +3873,15 @@ CRITICAL CONSTRAINTS:
                         return;
                     }
                     try {
+                        // Keep the original submission time and submitter, and record who edited it and when
+                        const original = allInspections.find(i => i.id === editingInspectionId) || {};
+                        if (original.timestamp) reportData.timestamp = original.timestamp;
+                        reportData.submittedBy = original.submittedBy || null;
+                        reportData.submittedByUid = original.submittedByUid || null;
+                        reportData.lastEditedBy = currentUser ? currentUser.email : null;
+                        reportData.lastEditedByUid = currentUser ? currentUser.uid : null;
+                        reportData.lastEditedAt = firebase.firestore.Timestamp.now();
+
                         // Upload photos to Storage before updating Firestore document
                         await uploadReportImages(reportData, editingInspectionId);
                         await db.collection("inspections").doc(editingInspectionId).set(reportData);
@@ -3874,8 +3937,10 @@ CRITICAL CONSTRAINTS:
             await clearActiveDraft();
             document.getElementById('inspectionForm').reset();
             const today = new Date();
-            document.getElementById('auditDate').value = today.toISOString().substring(0, 10);
+            document.getElementById('auditDate').value = localDateString(today);
             document.getElementById('auditTime').value = today.toTimeString().substring(0, 5);
+            // Pre-fill the signed-in inspector again for the next inspection
+            document.getElementById('inspectorName').value = defaultInspectorName;
             
             // Clear state variables
             auditState.streams = {};
@@ -4481,7 +4546,9 @@ CRITICAL CONSTRAINTS:
                     if (ins.violationsCount > 0) {
                         statusBadge = `<span class="badge-status badge-action">⚠️ ${ins.violationsCount} Violation${ins.violationsCount > 1 ? 's' : ''}</span>`;
                     } else {
-                        statusBadge = `<span class="badge-status badge-passed">Compliant</span>`;
+                        statusBadge = countAssessedChecklistItems(ins) === 0
+                            ? `<span class="badge-status" style="background: #f1f5f9; color: #475569;">Not Assessed</span>`
+                            : `<span class="badge-status badge-passed">Compliant</span>`;
                     }
                 } else {
                     detailText = `<strong>${ins.safetyReason || 'General'} Site Safety Inspection</strong>`;
@@ -4676,6 +4743,18 @@ CRITICAL CONSTRAINTS:
             // Open the form view
             await switchToView('inspection');
         };
+
+        // Number of waste checklist answers that were actually assessed (Yes or No).
+        // A report where everything is N/A or blank is shown as "Not Assessed", never "Compliant".
+        function countAssessedChecklistItems(report) {
+            let assessed = 0;
+            (report.wasteStreams || []).forEach(s => {
+                (s.checklist || []).forEach(q => {
+                    if (q.answer === 'Yes' || q.answer === 'No') assessed++;
+                });
+            });
+            return assessed;
+        }
 
         // Helper function to match General Safety observations
         function matchObservations(obs1, obs2) {
@@ -5015,6 +5094,12 @@ CRITICAL CONSTRAINTS:
                     html += `
                     <div class="violation-summary">
                         <span>⚠️ WARNING: ${report.violationsCount} Compliance Violation(s) identified during this weekly audit. Immediate corrective action required.</span>
+                    </div>
+                    `;
+                } else if (countAssessedChecklistItems(report) === 0) {
+                    html += `
+                    <div class="violation-summary" style="background:#f1f5f9; border-color:#cbd5e1; color:#475569;">
+                        <span>ℹ️ NO ITEMS ASSESSED: Every checklist item on this report was marked N/A, so no compliance determination was made.</span>
                     </div>
                     `;
                 } else {
@@ -5466,62 +5551,10 @@ CRITICAL CONSTRAINTS:
         // Initialize state
         updateQueueIndicator();
 
-        // Data Retention Cleanup: Delete General Safety > 2 years and Waste Area > 4 years
-        async function cleanupExpiredInspections() {
-            if (isOffline) return;
-
-            const now = new Date();
-            
-            // 2 years ago date
-            const twoYearsAgo = new Date();
-            twoYearsAgo.setFullYear(now.getFullYear() - 2);
-            const twoYearsAgoTimestamp = firebase.firestore.Timestamp.fromDate(twoYearsAgo);
-
-            // 4 years ago date
-            const fourYearsAgo = new Date();
-            fourYearsAgo.setFullYear(now.getFullYear() - 4);
-            const fourYearsAgoTimestamp = firebase.firestore.Timestamp.fromDate(fourYearsAgo);
-
-            try {
-                // Query all inspections older than 2 years
-                const snapshot = await db.collection("inspections")
-                    .where("timestamp", "<", twoYearsAgoTimestamp)
-                    .get();
-
-                const deletePromises = [];
-                snapshot.forEach(doc => {
-                    const data = doc.data();
-                    const type = data.inspectionType;
-                    const docTimestamp = data.timestamp;
-
-                    if (type === 'General Safety') {
-                        console.log("Purging expired General Safety inspection:", doc.id, data.dateStr);
-                        deletePromises.push(db.collection("inspections").doc(doc.id).delete());
-                    } else if (type === 'Weekly Waste Area') {
-                        if (docTimestamp && docTimestamp.toDate() < fourYearsAgo) {
-                            console.log("Purging expired Weekly Waste Area inspection:", doc.id, data.dateStr);
-                            deletePromises.push(db.collection("inspections").doc(doc.id).delete());
-                        }
-                    }
-                });
-
-                if (deletePromises.length > 0) {
-                    await Promise.all(deletePromises);
-                    console.log(`Successfully purged ${deletePromises.length} expired inspection report(s) per retention policy.`);
-                }
-            } catch (err) {
-                console.error("Error during data retention cleanup:", err);
-            }
-        }
-
-        // Trigger cleanup once upon successful login
-        let cleanupAttempted = false;
-        auth.onAuthStateChanged((user) => {
-            if (user && isValidCompanyDomain(user.email) && user.emailVerified && !cleanupAttempted) {
-                cleanupAttempted = true;
-                cleanupExpiredInspections();
-            }
-        });
+        // Data retention: the automatic cleanup that used to run here was removed on purpose.
+        // It permanently deleted reports from whichever browser opened this page, judged age by that
+        // device's clock and by the submit/edit time (not the inspection date), and left the photos
+        // behind in Storage. Retention should be a deliberate server-side job with a backup first.
     </script>
 </body>
 </html>
