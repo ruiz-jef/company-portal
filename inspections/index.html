@@ -1835,6 +1835,10 @@
 
         window.openMarkupEditor = function(fileOrDataUrl, saveCallback) {
             if (!fileOrDataUrl) return;
+            if (typeof fileOrDataUrl === 'string' && !fileOrDataUrl.startsWith('data:')) {
+                alert("This photo is stored online, so it can't be marked up again on this device.\n\nDelete it and take it again if it needs new markup.");
+                return;
+            }
             const img = new Image();
             img.onload = function() {
                 initMarkupCanvas(img, saveCallback);
@@ -3101,6 +3105,10 @@
 
         // Draft Auto-Save & Recovery Helper Functions
         let autoSaveTimer = null;
+        let currentDraftId = null; // identifies one inspection's draft across devices
+        function newDraftId() {
+            return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        }
         let autoSaveHeartbeatTimer = null;
 
         function triggerAutoSave() {
@@ -3193,7 +3201,77 @@
             });
         }
 
-        // Clone and compress draft photos so Cloud Firestore document never exceeds 1MB
+        // ---- Full-quality photos in cloud drafts ----
+        // The cloud copy of a draft used to hold only 350 px, 35%-quality previews (to stay under Firestore's
+        // 1 MB document limit), and a draft finished on another device put those previews into the report.
+        // Now each draft photo is uploaded to Storage once and the cloud draft keeps its URL instead.
+        // The small preview is only a fallback when the device is offline or the upload fails.
+        const PREVIEW_MAX_SIDE = 360; // a photo this small or smaller is a draft preview, not the real photo
+        const draftPhotoUploads = new Map(); // photo key -> Promise of URL (or null)
+        const draftPhotoRetryAt = new Map(); // photo key -> time after which a failed upload may be retried
+        let draftPhotoUploadsBlocked = false; // set if Storage refuses these uploads; previews are used instead
+
+        async function draftPhotoKey(dataUrl) {
+            try {
+                const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dataUrl));
+                return Array.from(new Uint8Array(digest)).slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
+            } catch (e) {
+                return dataUrl.length + '_' + dataUrl.slice(-40).replace(/[^a-zA-Z0-9]/g, '');
+            }
+        }
+
+        // Storage URL of a full-quality draft photo, uploading it the first time. null if it can't upload right now.
+        async function getDraftPhotoUrl(dataUrl) {
+            const user = auth.currentUser;
+            if (!user || isOffline || draftPhotoUploadsBlocked || !navigator.onLine) return null;
+            const key = await draftPhotoKey(dataUrl);
+            const saved = (await getLocalItem('draft_photo_urls')) || {};
+            if (saved[key]) return saved[key];
+            if (draftPhotoRetryAt.has(key) && Date.now() < draftPhotoRetryAt.get(key)) return null;
+            if (!draftPhotoUploads.has(key)) {
+                const upload = Promise.race([
+                    uploadBase64ToStorage(dataUrl, `inspections/draft_${user.uid}/${key}.jpg`),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error('Upload timed out')), 60000)),
+                ]).then(async (url) => {
+                    const urls = (await getLocalItem('draft_photo_urls')) || {};
+                    urls[key] = url;
+                    await setLocalItem('draft_photo_urls', urls);
+                    return url;
+                }).catch((err) => {
+                    console.warn('Draft photo upload failed; the cloud draft keeps a preview for now:', err);
+                    if (err && err.code === 'storage/unauthorized') draftPhotoUploadsBlocked = true;
+                    draftPhotoUploads.delete(key);
+                    draftPhotoRetryAt.set(key, Date.now() + 120000);
+                    return null;
+                });
+                draftPhotoUploads.set(key, upload);
+            }
+            return draftPhotoUploads.get(key);
+        }
+
+        async function cloudCopyOfPhoto(photo) {
+            if (!photo || typeof photo !== 'string' || !photo.startsWith('data:image')) return photo;
+            const url = await getDraftPhotoUrl(photo);
+            return url || compressDraftPhotoForCloud(photo);
+        }
+
+        // How many photos are only small previews (they would print blurry).
+        async function countPreviewPhotos(photos) {
+            let count = 0;
+            for (const src of photos) {
+                if (!src || typeof src !== 'string' || !src.startsWith('data:image')) continue;
+                const size = await new Promise((resolve) => {
+                    const im = new Image();
+                    im.onload = () => resolve([im.naturalWidth, im.naturalHeight]);
+                    im.onerror = () => resolve([0, 0]);
+                    im.src = src;
+                });
+                if (size[0] && Math.max(size[0], size[1]) <= PREVIEW_MAX_SIDE) count++;
+            }
+            return count;
+        }
+
+        // Clone draft photos so the Cloud Firestore document never exceeds 1MB (URLs, or previews as a fallback)
         async function prepareCloudDraft(draft) {
             try {
                 const cloudDraft = JSON.parse(JSON.stringify(draft));
@@ -3204,7 +3282,7 @@
                             if (sObj && sObj.questions) {
                                 for (const qIdx in sObj.questions) {
                                     if (sObj.questions[qIdx] && sObj.questions[qIdx].photo) {
-                                        sObj.questions[qIdx].photo = await compressDraftPhotoForCloud(sObj.questions[qIdx].photo);
+                                        sObj.questions[qIdx].photo = await cloudCopyOfPhoto(sObj.questions[qIdx].photo);
                                     }
                                 }
                             }
@@ -3216,12 +3294,12 @@
                             if (obs.photos && Array.isArray(obs.photos)) {
                                 for (let i = 0; i < obs.photos.length; i++) {
                                     if (obs.photos[i]) {
-                                        obs.photos[i] = await compressDraftPhotoForCloud(obs.photos[i]);
+                                        obs.photos[i] = await cloudCopyOfPhoto(obs.photos[i]);
                                     }
                                 }
                                 obs.photo = obs.photos[0] || null;
                             } else if (obs.photo) {
-                                obs.photo = await compressDraftPhotoForCloud(obs.photo);
+                                obs.photo = await cloudCopyOfPhoto(obs.photo);
                             }
                         }
                     }
@@ -3236,6 +3314,15 @@
         // Merge local high-res photos into cloud draft when restoring on the same device
         function mergeLocalPhotosIntoCloudDraft(localDraft, cloudDraft) {
             if (!localDraft || !cloudDraft) return;
+            // Only copy photos between two copies of the same draft. A leftover draft from another inspection
+            // on this device would otherwise put its photos into the new one.
+            const sameDraft = (localDraft.draftId && cloudDraft.draftId)
+                ? localDraft.draftId === cloudDraft.draftId
+                : (localDraft.clientName === cloudDraft.clientName
+                    && (localDraft.siteLocation || '') === (cloudDraft.siteLocation || '')
+                    && localDraft.dateStr === cloudDraft.dateStr
+                    && localDraft.inspectionType === cloudDraft.inspectionType);
+            if (!sameDraft) return;
             try {
                 if (cloudDraft.inspectionType === 'Weekly Waste Area') {
                     if (localDraft.streams && cloudDraft.streams) {
@@ -3368,6 +3455,7 @@
                 inspector: inspectorName.value.trim(),
                 inspectionType: auditType.value,
                 editingInspectionId: editingInspectionId,
+                draftId: currentDraftId || (currentDraftId = newDraftId()),
                 currentStep: isStep2 ? 2 : 1,
                 lastSaved: Date.now()
             };
@@ -3435,7 +3523,9 @@
             }
             stopAutoSaveHeartbeat();
             updateAutoSaveIndicator('active');
+            currentDraftId = null;
             await removeLocalItem('inspection_active_draft');
+            await removeLocalItem('draft_photo_urls');
 
             try {
                 const user = auth.currentUser;
@@ -3461,6 +3551,7 @@
             if (!draft) return;
 
             editingInspectionId = draft.editingInspectionId || null;
+            currentDraftId = draft.draftId || newDraftId();
 
             // 1. Populate preface form fields
             document.getElementById('clientSelect').value = draft.clientName;
@@ -3853,6 +3944,17 @@ CRITICAL CONSTRAINTS:
                     };
                 });
                 reportData.violationsCount = 0;
+            }
+
+            // Photos that are only small draft previews would print blurry: say so before submitting.
+            const reportPhotos = auditType === 'Weekly Waste Area'
+                ? (reportData.wasteStreams || []).flatMap(s => s.checklist.map(q => q.photo))
+                : (reportData.observations || []).flatMap(o => o.photos || []);
+            const previewCount = await countPreviewPhotos(reportPhotos);
+            if (previewCount > 0) {
+                const many = previewCount > 1;
+                const proceed = confirm(`${previewCount} photo${many ? 's are' : ' is'} only a small preview copy, because this draft was finished on a different device than the one that took ${many ? 'them' : 'it'}. ${many ? 'They' : 'It'} will look blurry in the report.\n\nTo fix it: click Cancel, then submit from the device that took the photos, or take ${many ? 'them' : 'it'} again.\n\nClick OK to submit anyway.`);
+                if (!proceed) return;
             }
 
             if (editingInspectionId) {
