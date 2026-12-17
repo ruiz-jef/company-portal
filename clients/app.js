@@ -138,6 +138,60 @@ els.clientForm.addEventListener('submit', async (e) => {
     }
 });
 
+// --- Filter matching and counts ---
+const SERVICE_FIELD_MAP = {
+    'All Company Safety Plans': 'allCompanySafetyPlans',
+    'CUPA Included': 'cupaIncluded',
+    'Pesticide Handler Training': 'pesticideHandler',
+    'Respirator Program': 'respiratorProgram',
+    'Forklift Certifications': 'forkliftCerts',
+    'SPCC': 'spcc',
+    'Fire Extinguisher Inspections': 'fireExtinguisher',
+    'Review Inspections Binder': 'reviewBinder'
+};
+
+function matchesModel(c, model) {
+    return model === 'All' || c.clientType === model;
+}
+
+function matchesService(c, service) {
+    if (service === 'All') return true;
+    const svcs = c.services || {};
+    if (service === 'Tailgate Safety Meetings') return !!(svcs.tailgateMeetings && svcs.tailgateMeetings.enabled);
+    if (service === 'Inspections') return !!(svcs.inspections && svcs.inspections.enabled);
+    const field = SERVICE_FIELD_MAP[service];
+    return field ? svcs[field] === true : false;
+}
+
+// Each dropdown counts against the other dropdown's choice (and the search box),
+// so picking "Monthly Retainer" shows how many retainers have each service, and the reverse.
+function updateFilterCounts(clients, selectedModel, selectedService) {
+    const setCounts = (select, countFor) => {
+        Array.from(select.options).forEach(opt => {
+            if (!opt.dataset.label) opt.dataset.label = opt.textContent;
+            opt.textContent = `${opt.dataset.label} (${countFor(opt.value)})`;
+        });
+    };
+    const forService = clients.filter(c => matchesService(c, selectedService));
+    setCounts(els.filterServiceModel, model => forService.filter(c => matchesModel(c, model)).length);
+    const forModel = clients.filter(c => matchesModel(c, selectedModel));
+    setCounts(els.filterService, service => forModel.filter(c => matchesService(c, service)).length);
+}
+
+function updateResultCount(shown, total) {
+    let el = document.getElementById('filterResultCount');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'filterResultCount';
+        el.style.cssText = 'margin: -1.25rem 0 1rem; font-weight: 600; color: var(--text-secondary);';
+        const filters = document.querySelector('.filters-container');
+        filters.parentNode.insertBefore(el, filters.nextSibling);
+    }
+    el.textContent = shown === total
+        ? `Showing all ${total} clients`
+        : `Showing ${shown} of ${total} clients`;
+}
+
 function renderTable() {
     let clients = [...allClientsCache];
     
@@ -163,29 +217,12 @@ function renderTable() {
     
     const selectedModel = els.filterServiceModel.value;
     const selectedService = els.filterService.value;
-    
-    if (selectedModel !== 'All') {
-        clients = clients.filter(c => c.clientType === selectedModel);
-    }
-    
-    if (selectedService !== 'All') {
-        clients = clients.filter(c => {
-            if (selectedService === 'Tailgate Safety Meetings') return c.services.tailgateMeetings.enabled;
-            if (selectedService === 'Inspections') return c.services.inspections.enabled;
-            
-            const serviceMap = {
-                'All Company Safety Plans': 'allCompanySafetyPlans',
-                'CUPA Included': 'cupaIncluded',
-                'Pesticide Handler Training': 'pesticideHandler',
-                'Respirator Program': 'respiratorProgram',
-                'Forklift Certifications': 'forkliftCerts',
-                'SPCC': 'spcc',
-                'Fire Extinguisher Inspections': 'fireExtinguisher',
-                'Review Inspections Binder': 'reviewBinder'
-            };
-            return serviceMap[selectedService] ? c.services[serviceMap[selectedService]] === true : false;
-        });
-    }
+
+    // Show how many clients match each option, given the other filters
+    updateFilterCounts(clients, selectedModel, selectedService);
+
+    clients = clients.filter(c => matchesModel(c, selectedModel) && matchesService(c, selectedService));
+    updateResultCount(clients.length, allClientsCache.length);
 
     els.clientsTableBody.innerHTML = '';
     
